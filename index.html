@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="description" content="Личный журнал доходов, расходов и регулярных платежей.">
+  <title>Баланс — личные финансы</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+    <symbol id="i-mark" viewBox="0 0 24 24"><path d="M3 8V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2M3 8h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8Zm18 4h-5a2 2 0 0 0 0 4h5"/></symbol>
+    <symbol id="i-overview" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M8 15v2m4-6v6m4-9v9"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="16" rx="3"/><path d="M8 3v4m8-4v4M4 10h16m-13 5h2m3 0h2m3 0h1"/></symbol>
+    <symbol id="i-repeat" viewBox="0 0 24 24"><path d="m16 3 4 4-4 4m4-4H7a3 3 0 0 0-3 3m4 11-4-4 4-4m-4 4h13a3 3 0 0 0 3-3"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1a7 5 0 0 1 14 0v1"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+    <symbol id="i-in" viewBox="0 0 24 24"><path d="m18 6-12 12m0-8v8h8"/></symbol>
+    <symbol id="i-out" viewBox="0 0 24 24"><path d="M6 18 18 6m-8 0h8v8"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="m13 6 5 5M4 20l5-1 11-11a1.4 1.4 0 0 0 0-2l-2-2a1.4 1.4 0 0 0-2 0L5 15z"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 4v6h-6m5.7-.5A8 8 0 0 0 6 6m-2 14v-6h6m-5.7.5A8 8 0 0 0 18 18"/></symbol>
+  </defs></svg>
+  <aside class="sidebar">
+    <a class="brand" href="#overview"><span class="brand-icon"><svg aria-hidden="true"><use href="#i-mark"/></svg></span><span>Баланс<small>Личные финансы</small></span></a>
+    <nav class="navigation" aria-label="Разделы">
+      <a href="#overview" data-page="overview"><svg aria-hidden="true"><use href="#i-overview"/></svg>Обзор</a>
+      <a href="#calendar" data-page="calendar"><svg aria-hidden="true"><use href="#i-calendar"/></svg>Календарь</a>
+      <a href="#recurring" data-page="recurring"><svg aria-hidden="true"><use href="#i-repeat"/></svg>Постоянные расходы</a>
+    </nav>
+    <a class="account-link" href="#account" data-page="account"><span class="avatar"><svg aria-hidden="true"><use href="#i-user"/></svg></span><span><strong>Аккаунт</strong><small id="sidebar-status">Локальный режим</small></span><svg class="account-arrow" aria-hidden="true"><use href="#i-right"/></svg></a>
+  </aside>
+  <div class="workspace">
+    <header class="topbar"><div class="topbar-content">
+      <a class="brand mobile-brand" href="#overview"><span class="brand-icon"><svg aria-hidden="true"><use href="#i-mark"/></svg></span>Баланс</a>
+      <span id="breadcrumb">Обзор</span>
+      <a class="session-link" href="#account"><span class="status-dot"></span><span id="topbar-status">Локальный режим</span></a>
+    </div></header>
+    <main id="view" tabindex="-1"><p class="muted">Открываем журнал…</p></main>
+  </div>
+  <nav class="mobile-nav" aria-label="Разделы">
+    <a href="#overview" data-page="overview"><svg aria-hidden="true"><use href="#i-overview"/></svg>Обзор</a>
+    <a href="#calendar" data-page="calendar"><svg aria-hidden="true"><use href="#i-calendar"/></svg>Календарь</a>
+    <a href="#recurring" data-page="recurring"><svg aria-hidden="true"><use href="#i-repeat"/></svg>Расходы</a>
+    <a href="#account" data-page="account"><svg aria-hidden="true"><use href="#i-user"/></svg>Аккаунт</a>
+  </nav>
+  <dialog id="modal" aria-labelledby="modal-title"><div id="modal-content"></div><button class="icon-button close-modal" type="button" aria-label="Закрыть" data-action="close"><svg aria-hidden="true"><use href="#i-close"/></svg></button></dialog>
+  <output id="notice" role="status" aria-live="polite"></output>
+  <noscript>Включите JavaScript, чтобы открыть журнал «Баланс».</noscript>
+</body>
+</html>
