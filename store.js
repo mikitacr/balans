@@ -1,12 +1,13 @@
-import { supabaseConfig } from "./config.js";
+import { neonConfig } from "./config.js";
 
 const localKey = "balans-journal-v1";
 const tables = { rules: "balans_rules", entries: "balans_entries" };
 export const emptyJournal = () => ({ rules: [], entries: [] });
-export const cloudConfigured = Boolean(supabaseConfig.url && supabaseConfig.key);
-export const cloud = cloudConfigured && globalThis.supabase?.createClient(supabaseConfig.url, supabaseConfig.key, {
-  auth: { storageKey: "balans-auth-v1" },
-});
+export const cloudConfigured = Boolean(neonConfig.authUrl && neonConfig.dataApiUrl);
+export const cloud = cloudConfigured ? await import("./vendor/neon-client.js").then(({ createClient }) => createClient({
+  auth: { url: neonConfig.authUrl },
+  dataApi: { url: neonConfig.dataApiUrl },
+})).catch(() => null) : null;
 
 function checked({ data, error }) {
   if (error) throw error;

@@ -9,7 +9,7 @@ const notice = document.querySelector("#notice");
 const today = dateKey();
 const state = {
   page: "overview", month: today.slice(0, 7), day: today, journal: emptyJournal(),
-  session: null, authMode: "login", recovery: false, cloud, cloudConfigured, localCount: 0,
+  session: null, authMode: "login", authEmail: "", cloud, cloudConfigured, localCount: 0,
   connectionFailed: false, loading: Boolean(cloud), cloudReady: false,
 };
 const views = { overview: overviewView, calendar: calendarView, recurring: recurringView, account: accountView };
@@ -17,6 +17,8 @@ let editor = null;
 let noticeTimer;
 let revision = 0;
 let busy = false;
+let lastActivity = Date.now();
+const sessionChannel = cloud && typeof BroadcastChannel === "function" ? new BroadcastChannel("balans-account-v1") : null;
 
 const userId = () => state.session?.user.id ?? null;
 
@@ -151,13 +153,15 @@ function errorText(error) {
     "23503": "Связанный постоянный расход уже удалён. Обновите журнал.",
     "PGRST116": "Запись уже удалена. Обновите журнал.",
     invalid_credentials: "Проверьте почту и пароль.",
-    email_not_confirmed: "Подтвердите адрес почты и войдите снова.",
-    email_address_not_authorized: "Supabase не разрешает отправку на этот адрес.",
-    over_email_send_rate_limit: "Письмо можно будет запросить чуть позже.",
-    same_password: "Введите пароль, который отличается от прежнего.",
-    weak_password: "Выберите более надёжный пароль.",
+    invalid_email_or_password: "Проверьте почту и пароль.",
+    email_not_verified: "Подтвердите почту. Запросите новый код со страницы входа.",
+    invalid_otp: "Код не подошёл. Проверьте цифры или запросите новый код.",
+    otp_expired: "Срок действия кода закончился. Запросите новый код.",
+    too_many_attempts: "Запросите новый код и попробуйте ещё раз.",
+    user_already_exists: "Этот адрес уже зарегистрирован. Войдите или восстановите пароль.",
+    password_too_short: "Введите пароль длиной от 8 символов.",
   };
-  return messages[error.code] || (error instanceof Error && error.message.startsWith("Эт") ? error.message : "Не удалось выполнить запрос. Попробуйте ещё раз.");
+  return messages[String(error.code ?? "").toLowerCase()] || (error instanceof Error && error.message.startsWith("Эт") ? error.message : "Не удалось выполнить запрос. Попробуйте ещё раз.");
 }
 
 async function submitTask(form, task) {
@@ -246,23 +250,93 @@ async function submitRemoval(form) {
 async function submitAuth(form) {
   await submitTask(form, async (fields) => {
     const { mode } = form.dataset;
-    const email = String(fields.get("email") || "").trim();
+    const email = String(fields.get("email") || state.authEmail).trim();
     const password = fields.get("password");
+    const otp = String(fields.get("otp") || "").trim();
+    state.authEmail = email;
     if (mode === "login") {
-      authCheck(await cloud.auth.signInWithPassword({ email, password }));
+      authCheck(await cloud.auth.signIn.email({ email, password }));
+      const user = await readSession();
+      if (!user) throw new Error("Не удалось создать сеанс.");
+      await useSession(user);
+      sessionChannel?.postMessage("update");
     } else if (mode === "register") {
-      const result = authCheck(await cloud.auth.signUp({ email, password, options: { emailRedirectTo: authRedirect() } }));
-      if (!result.session) showNotice("Проверьте почту. Подтвердите адрес, затем войдите в аккаунт.");
+      const result = authCheck(await cloud.auth.signUp.email({ email, password, name: email.split("@")[0], callbackURL: authRedirect() }));
+      if (result?.token || result?.session) {
+        const user = await readSession();
+        if (user) {
+          await useSession(user);
+          sessionChannel?.postMessage("update");
+          return;
+        }
+      }
+      setAuthMode("verify");
+      showNotice("Введите код из письма, чтобы подтвердить почту.");
+    } else if (mode === "verify") {
+      authCheck(await cloud.auth.emailOtp.verifyEmail({ email, otp }));
+      const user = await readSession();
+      if (user) {
+        await useSession(user);
+        sessionChannel?.postMessage("update");
+      } else setAuthMode("login");
+      showNotice("Почта подтверждена.");
+    } else if (mode === "request-verification") {
+      authCheck(await cloud.auth.emailOtp.sendVerificationOtp({ email, type: "email-verification" }));
+      setAuthMode("verify");
+      showNotice("Введите новый код из письма.");
     } else if (mode === "reset") {
-      authCheck(await cloud.auth.resetPasswordForEmail(email, { redirectTo: authRedirect() }));
-      showNotice("Если аккаунт существует, на почту придёт ссылка для сброса пароля.");
+      authCheck(await cloud.auth.forgetPassword.emailOtp({ email }));
+      setAuthMode("new-password");
+      showNotice("Если аккаунт существует, на почту придёт код для сброса пароля.");
     } else {
-      authCheck(await cloud.auth.updateUser({ password }));
-      state.recovery = false;
-      render();
-      showNotice("Пароль обновлён.");
+      authCheck(await cloud.auth.emailOtp.resetPassword({ email, otp, password }));
+      setAuthMode("login");
+      showNotice("Пароль обновлён. Войдите с новым паролем.");
     }
   });
+}
+
+function setAuthMode(mode) {
+  state.authMode = mode;
+  render();
+  view.querySelector("#account-form input:not([type='hidden'])")?.focus({ preventScroll: true });
+}
+
+async function readSession() {
+  const data = authCheck(await cloud.auth.getSession());
+  return data?.session ? data.user : null;
+}
+
+async function useSession(user) {
+  const changed = userId() !== (user?.id ?? null);
+  if (changed) {
+    ++revision;
+    if (modal.open) modal.close();
+    state.journal = emptyJournal();
+    state.cloudReady = false;
+    state.authMode = "login";
+  }
+  state.session = user ? { user } : null;
+  if (changed) {
+    state.loading = true;
+    render();
+  }
+  return refresh({ force: changed || state.loading, quiet: !changed });
+}
+
+async function syncSession() {
+  if (!cloud || busy) return;
+  const request = revision;
+  try {
+    const user = await readSession();
+    if (!busy && request === revision) await useSession(user);
+  } catch {
+    if (request !== revision || busy) return;
+    state.loading = false;
+    if (userId()) state.connectionFailed = true;
+    else await refresh({ force: true, quiet: true });
+    renderStatus();
+  }
 }
 
 async function accountAction(button, task, success) {
@@ -303,11 +377,17 @@ const actions = {
   close: () => modal.close(),
   "confirm-remove": showRemoval,
   "back-to-edit": backToEditor,
-  "auth-login": () => { state.authMode = "login"; render(); },
-  "auth-register": () => { state.authMode = "register"; render(); },
-  "auth-reset": () => { state.authMode = "reset"; render(); },
+  "auth-login": () => setAuthMode("login"),
+  "auth-register": () => setAuthMode("register"),
+  "auth-reset": () => setAuthMode("reset"),
+  "auth-request-verification": () => setAuthMode("request-verification"),
   refresh: async () => { if (await refresh({ force: true })) showNotice("Журнал обновлён."); },
-  logout: (button) => accountAction(button, async () => authCheck(await cloud.auth.signOut({ scope: "local" })), "Вы вышли из аккаунта."),
+  logout: (button) => accountAction(button, async () => {
+    authCheck(await cloud.auth.signOut());
+    state.authEmail = "";
+    await useSession(null);
+    sessionChannel?.postMessage("update");
+  }, "Вы вышли из аккаунта."),
   "import-local": (button) => accountAction(button, async () => {
     const owner = userId();
     if (owner) await importLocal(owner);
@@ -342,35 +422,21 @@ modal.addEventListener("close", () => {
 });
 window.addEventListener("hashchange", () => route(true));
 window.addEventListener("storage", () => { if (!userId() && !state.loading) void refresh({ quiet: true }); });
-window.addEventListener("online", () => { if (userId()) void refresh({ quiet: true }); });
-document.addEventListener("visibilitychange", () => { if (!document.hidden && userId()) void refresh({ quiet: true }); });
+window.addEventListener("online", () => { void syncSession(); });
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) {
+    lastActivity = Date.now();
+    void syncSession();
+  }
+});
+document.addEventListener("pointerdown", () => { lastActivity = Date.now(); });
+document.addEventListener("keydown", () => { lastActivity = Date.now(); });
+sessionChannel?.addEventListener("message", () => { void syncSession(); });
 
-const linkError = new URLSearchParams(location.hash.slice(1)).get("error_code");
-if (linkError) {
-  history.replaceState(null, "", `${location.pathname}#account`);
-  showNotice("Ссылка недействительна. Запросите новое письмо в разделе «Аккаунт».");
-}
 route();
 if (cloud) {
-  cloud.auth.onAuthStateChange((event, session) => {
-    if (!state.loading && event !== "PASSWORD_RECOVERY" && event !== "INITIAL_SESSION" && userId() === (session?.user.id ?? null)) {
-      state.session = session;
-      return;
-    }
-    const changed = userId() !== (session?.user.id ?? null);
-    state.session = session;
-    if (changed) {
-      if (modal.open) modal.close();
-      state.journal = emptyJournal();
-      state.cloudReady = false;
-    }
-    if (event === "PASSWORD_RECOVERY") {
-      state.recovery = true;
-      location.hash = "account";
-    } else if (!session) state.recovery = false;
-    state.loading = true;
-    render();
-    setTimeout(() => { void refresh({ force: true }); }, 0);
-  });
-  setInterval(() => { if (!document.hidden && userId()) void refresh({ quiet: true }); }, 20000);
+  void syncSession();
+  setInterval(() => {
+    if (!document.hidden && userId() && Date.now() - lastActivity < 180000) void syncSession();
+  }, 30000);
 } else void refresh({ force: true });

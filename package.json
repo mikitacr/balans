@@ -1,0 +1,14 @@
+{
+  "name": "balans",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:neon": "esbuild neon-client.js --bundle --format=esm --platform=browser --minify --legal-comments=inline --outfile=vendor/neon-client.js"
+  },
+  "dependencies": {
+    "@neon/neon-js": "0.10.3"
+  },
+  "devDependencies": {
+    "esbuild": "0.27.1"
+  }
+}

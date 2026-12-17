@@ -1,7 +1,7 @@
 begin;
 
 create table if not exists public.balans_rules (
-  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  user_id uuid not null default auth.uid() references neon_auth."user"(id) on delete cascade,
   id uuid not null default gen_random_uuid(),
   title text not null check (char_length(btrim(title)) between 1 and 80),
   category text not null check (category in ('Продукты', 'Кафе', 'Транспорт', 'Дом', 'Подписки', 'Здоровье', 'Покупки', 'Развлечения', 'Другое')),
@@ -12,7 +12,7 @@ create table if not exists public.balans_rules (
 );
 
 create table if not exists public.balans_entries (
-  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  user_id uuid not null default auth.uid() references neon_auth."user"(id) on delete cascade,
   id uuid not null default gen_random_uuid(),
   title text not null check (char_length(btrim(title)) between 1 and 80),
   kind text not null check (kind in ('income', 'expense')),
@@ -42,14 +42,13 @@ create unique index if not exists balans_single_payment_per_month
 alter table public.balans_rules enable row level security;
 alter table public.balans_entries enable row level security;
 
-revoke all privileges on table public.balans_rules, public.balans_entries from public, anon, authenticated;
+revoke all privileges on table public.balans_rules, public.balans_entries from public, anonymous, authenticated;
+grant usage on schema public to authenticated;
 grant select, insert, update, delete on table public.balans_rules, public.balans_entries to authenticated;
 
-drop policy if exists balans_own_rules on public.balans_rules;
 create policy balans_own_rules on public.balans_rules for all to authenticated
   using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
 
-drop policy if exists balans_own_entries on public.balans_entries;
 create policy balans_own_entries on public.balans_entries for all to authenticated
   using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
 

@@ -133,27 +133,31 @@ export function recurringView(state) {
 }
 
 export function accountView(state) {
-  const { session, authMode, recovery, cloud, cloudConfigured, connectionFailed, localCount } = state;
+  const { session, authMode, authEmail, cloud, cloudConfigured, connectionFailed, localCount } = state;
   const heading = pageHead("Аккаунт", "Синхронизация между телефоном и компьютером");
   if (!cloud) return `${heading}<section class="panel account-panel"><h2>Локальный режим</h2><p class="muted">${cloudConfigured ? "Облачный сервис недоступен. Обновите страницу, чтобы попробовать снова." : "Облачная синхронизация ещё не подключена. Записи хранятся в этом браузере."}</p></section>`;
 
-  if (session && !recovery) {
+  if (session) {
     return `${heading}<section class="panel account-panel"><h2>Вы вошли в аккаунт</h2><p>${escapeHtml(session.user.email)}</p>
       <p class="muted">${connectionFailed ? "Не удалось обновить журнал. Проверьте соединение и повторите попытку." : "Откройте этот сайт на другом устройстве и войдите с той же почтой."}</p>
       <div class="account-actions">${action("refresh", "Обновить записи", "refresh")}${action("logout", "Выйти")}</div></section>
       ${localCount ? `<section class="panel account-panel"><h2>Записи этого браузера</h2><p class="muted">Перенесите локальные операции и постоянные расходы в этот аккаунт.</p>${action("import-local", "Перенести записи", "in")}</section>` : ""}`;
   }
 
-  const modes = { login: "Вход", register: "Регистрация", reset: "Восстановление пароля", recovery: "Новый пароль" };
-  const submit = { login: "Войти", register: "Создать аккаунт", reset: "Отправить письмо", recovery: "Сохранить пароль" };
-  const mode = recovery ? "recovery" : authMode;
-  return `${heading}<section class="panel account-panel"><h2>${modes[mode]}</h2>
+  const modes = { login: ["Вход", "Войти"], register: ["Регистрация", "Создать аккаунт"], verify: ["Подтверждение почты", "Подтвердить"], "request-verification": ["Код подтверждения", "Отправить код"], reset: ["Восстановление пароля", "Отправить код"], "new-password": ["Новый пароль", "Сохранить пароль"] };
+  const mode = authMode;
+  const needsOtp = mode === "verify" || mode === "new-password";
+  const needsPassword = ["login", "register", "new-password"].includes(mode);
+  return `${heading}<section class="panel account-panel"><h2>${modes[mode][0]}</h2>
     ${["login", "register"].includes(mode) ? `<div class="account-tabs" aria-label="Вход и регистрация"><button type="button" data-action="auth-login" aria-pressed="${mode === "login"}">Вход</button><button type="button" data-action="auth-register" aria-pressed="${mode === "register"}">Регистрация</button></div>` : ""}
     <form id="account-form" data-mode="${mode}">
-      ${mode === "recovery" ? "" : '<label class="field">Электронная почта<input name="email" type="email" autocomplete="email" placeholder="mail@example.com" required></label>'}
-      ${mode === "reset" ? "" : `<label class="field">Пароль<input name="password" type="password" autocomplete="${mode === "login" ? "current-password" : "new-password"}" ${mode === "login" ? "" : 'minlength="8"'} required></label>`}
-      <p class="form-error" role="status"></p><div class="account-actions"><button class="button primary" type="submit">${submit[mode]}</button>
-      ${mode === "login" ? action("auth-reset", "Забыли пароль?") : mode === "reset" ? action("auth-login", "Назад ко входу") : ""}</div>
+      ${needsOtp ? `<p class="muted">Код отправлен на ${escapeHtml(authEmail)}.</p><label class="field">Код из письма<input name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>` : `<label class="field">Электронная почта<input name="email" type="email" autocomplete="email" placeholder="mail@example.com" value="${escapeHtml(authEmail)}" required></label>`}
+      ${needsPassword ? `<label class="field">${mode === "new-password" ? "Новый пароль" : "Пароль"}<input name="password" type="password" autocomplete="${mode === "login" ? "current-password" : "new-password"}" ${mode === "login" ? "" : 'minlength="8"'} required></label>` : ""}
+      <p class="form-error" role="status"></p><div class="account-actions"><button class="button primary" type="submit">${modes[mode][1]}</button>
+      ${mode === "login" ? action("auth-reset", "Забыли пароль?") + action("auth-request-verification", "Подтвердить почту") : ""}
+      ${mode === "verify" ? action("auth-request-verification", "Новый код") : ""}
+      ${mode === "new-password" ? action("auth-reset", "Новый код") : ""}
+      ${!["login", "register"].includes(mode) ? action("auth-login", "Назад ко входу") : ""}</div>
     </form></section>`;
 }
 
