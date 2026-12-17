@@ -1,4 +1,4 @@
-import { neonConfig } from "./config.js";
+import { neonConfig } from "./config.js?v=neon1";
 
 const localKey = "balans-journal-v1";
 const tables = { rules: "balans_rules", entries: "balans_entries" };

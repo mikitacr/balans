@@ -1,6 +1,6 @@
 import { categories, dateKey, daysInMonth, dayLabel, parseAmount, shiftMonth, validDate } from "./model.js";
-import { authCheck, authRedirect, cloud, cloudConfigured, deleteRecord, emptyJournal, importLocal, localJournal, readJournal, saveRecord } from "./store.js";
-import { accountView, calendarView, categoryOptions, entryForm, escapeHtml, icon, overviewView, pageHead, pages, recurringView, ruleForm, stateForView } from "./views.js";
+import { authCheck, authRedirect, cloud, cloudConfigured, deleteRecord, emptyJournal, importLocal, localJournal, readJournal, saveRecord } from "./store.js?v=neon1";
+import { accountView, calendarView, categoryOptions, entryForm, escapeHtml, icon, overviewView, pageHead, pages, recurringView, ruleForm, stateForView } from "./views.js?v=neon1";
 
 const view = document.querySelector("#view");
 const modal = document.querySelector("#modal");
